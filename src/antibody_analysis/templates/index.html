@@ -1,0 +1,113 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Antibody Panel Analyzer</title>
+
+    <!-- Bulma CSS Framework -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Select2 -->
+    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet"/>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <link rel="stylesheet" href="{%static 'style.css' %}">
+    <script>
+  window.ANTIGENS = {{ antigens|safe }};
+</script>
+<script src="{% static 'script.js' %}" defer></script>
+</head>
+
+<body>
+<section class="section wide-section">
+    <h1 class="title is-3 has-text-centered">Antigen Panel Analyzer</h1>
+    <div class="columns is-variable is-6">
+      <!-- Left panel: Table -->
+      <div class="column is-four-fifths">
+        <div class="card">
+          <header class="card-header">
+            <p class="card-header-title">
+              <span class="icon has-text-info"><i class="fa-solid fa-table"></i></span>
+              &nbsp; Panel Table
+            </p>
+          </header>
+          <div class="card-content">
+            <div class="field is-grouped is-grouped-multiline mb-4" id="analysis-controls">
+              <div class="control">
+                <label class="checkbox"><input type="checkbox" id="run-liss" checked> Run LISS</label>
+              </div>
+              <div class="control">
+                <label class="checkbox"><input type="checkbox" id="run-enzyme"> Run Enzyme</label>
+              </div>
+              <div class="control">
+                <label class="checkbox"><input type="checkbox" id="run-cold"> Run Cold</label>
+              </div>
+            </div>
+            <div class="table-container">
+              <table class="table is-bordered is-striped is-hoverable is-fullwidth" id="antigen-table">
+                <thead>
+                  <tr>
+                    <th>Cell</th>
+                    {% for antigen in antigens %}
+                    <th>{{ antigen }}</th>
+                    {% endfor %}
+                    <th>LISS</th>
+                    <th>Enzyme</th>
+                    <th>Cold</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <!-- Filled by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- RIGHT PANEL: Panel selector + PDF upload + Analysis -->
+      <div class="column is-one-fifth">
+        <div class="card">
+          <header class="card-header">
+            <p class="card-header-title">
+              <span class="icon has-text-primary"><i class="fa-solid fa-gears"></i></span>
+              &nbsp; Panel Actions
+            </p>
+          </header>
+          <div class="card-content">
+            <div class="field mb-4" id="select-container">
+              <label class="label"><span class="icon"><i class="fa-solid fa-vial"></i></span> <strong>Select or Type Panel:</strong></label>
+              <div class="control">
+                <select class="input" id="panel-select"></select>
+              </div>
+            </div>
+            <div class="mb-4">
+              <h3 class="subtitle is-5">Upload PDF Panel</h3>
+              <form id="pdf-form" enctype="multipart/form-data">
+                <div class="file has-name is-fullwidth">
+                  <label class="file-label">
+                    <input class="file-input" type="file" name="file" accept=".pdf">
+                    <span class="file-cta">
+                      <span class="file-icon"><i class="fa-solid fa-upload"></i></span>
+                      <span class="file-label">Choose a PDF…</span>
+                    </span>
+                    <span class="file-name">No file selected</span>
+                  </label>
+                </div>
+                <button class="button is-link is-fullwidth mt-3" type="submit"><span class="icon"><i class="fa-solid fa-file-arrow-up"></i></span><span>Upload PDF</span></button>
+              </form>
+            </div>
+            <button class="button is-success is-fullwidth mb-4" id="run-analysis" onclick="runAnalysis()"><span class="icon"><i class="fa-solid fa-play"></i></span><span>Run Analysis</span></button>
+            <div id="result" class="panel-box">
+              <!-- Analysis output -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+</section>
+</body>
+
+</html>

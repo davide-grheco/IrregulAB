@@ -1,0 +1,225 @@
+/* General page styling */
+body {
+    font-family: "Segoe UI", sans-serif;
+    background-color: #f9f9fb;
+    color: #333;
+}
+
+.wide-section {
+    padding-left: 2vw;
+    padding-right: 2vw;
+}
+
+/* Soft background gradient for the whole page */
+body {
+    background: linear-gradient(120deg, #f9f9fb 0%, #e3eafc 100%);
+}
+
+/* Remove custom margin, Bulma handles spacing */
+
+/* Section headings */
+h2,
+h3 {
+    color: #2c3e50;
+    margin-top: 40px;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────────
+   Flex container to split left (table) and right (upload/results) panels
+   ────────────────────────────────────────────────────────────────────────────── */
+/* #main-container is now handled by Bulma's columns */
+#main-container {
+    display: none;
+}
+
+/* Analysis controls (checkboxes) above the table */
+#analysis-controls {
+    margin-bottom: 20px;
+}
+
+#analysis-controls label {
+    margin-right: 15px;
+    font-size: 0.95rem;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────────
+   Table structure
+   ────────────────────────────────────────────────────────────────────────────── */
+table {
+    width: 100%;
+    min-width: 1200px;
+    border-collapse: collapse;
+    margin-top: 0;
+    background-color: white;
+}
+
+.table-container {
+    overflow-x: auto;
+    width: 100%;
+}
+
+.card-content {
+    overflow-x: auto;
+}
+
+th,
+td {
+    border: 1px solid #ccc;
+    padding: 8px;
+    text-align: center;
+}
+
+thead th {
+    background-color: #34495e;
+    color: white;
+    font-weight: 600;
+    font-size: 14px;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+tbody tr:nth-child(even) {
+    background-color: #f6f8fa;
+}
+tbody tr:nth-child(odd) {
+    background-color: #ffffff;
+}
+tbody tr:hover {
+    background-color: #e3eafc;
+    transition: background 0.2s;
+}
+
+/* Editable cells */
+td.editable {
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+td.editable:hover {
+    background-color: #eef2f7;
+}
+
+/* Color-coded values */
+td.editable::after {
+    content: attr(data-symbol);
+    display: inline-block;
+    font-weight: bold;
+}
+
+td.editable[data-symbol="+"] {
+    background-color: #d4edda;
+    color: #155724;
+}
+
+td.editable[data-symbol="0"] {
+    background-color: #f8d7da;
+    color: #721c24;
+}
+
+td.editable[data-symbol="nt"] {
+    background-color: #fff3cd;
+    color: #856404;
+}
+
+/* Input styles */
+input[type="number"] {
+    width: 50px;
+    padding: 6px;
+    text-align: center;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    margin: 4px;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────────
+   Buttons
+   ────────────────────────────────────────────────────────────────────────────── */
+/* Buttons are now styled by Bulma */
+button {
+    margin-top: 0;
+    padding: 0;
+    font-size: inherit;
+    background: none;
+    color: inherit;
+    border: none;
+    border-radius: 0;
+    cursor: pointer;
+    transition: none;
+}
+
+button:hover {
+    background: none;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────────
+   Card and panel visuals
+   ────────────────────────────────────────────────────────────────────────────── */
+.card {
+    border-radius: 12px;
+    box-shadow: 0 4px 24px 0 rgba(60, 72, 88, 0.08), 0 1.5px 4px 0 rgba(60, 72, 88, 0.08);
+    overflow: hidden;
+}
+
+.card-header {
+    border-radius: 12px 12px 0 0;
+}
+
+.card-content {
+    border-radius: 0 0 12px 12px;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────────
+   Result boxes (PDF parsing and analysis)
+   ────────────────────────────────────────────────────────────────────────────── */
+.panel-box {
+    background-color: #f4f6f9;
+    padding: 1.5rem;
+    margin-top: 1.5rem;
+    border-left: 5px solid #00d1b2; /* Bulma primary */
+    border-radius: 4px;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.panel-box p {
+    margin: 10px 0;
+    font-weight: 500;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────────
+   Responsive adjustments: stack panels on narrow viewports
+   ────────────────────────────────────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+    .columns {
+        flex-direction: column;
+    }
+    .column.is-four-fifths, .column.is-one-fifth {
+        width: 100%;
+        max-width: 100%;
+    }
+    .card {
+        margin-bottom: 2rem;
+    }
+}
+
+/* Give the table (left) more space than the results (right) */
+#left-panel {
+    flex: 3;
+    min-width: 0;
+}
+
+#right-panel {
+    flex: 1;
+    min-width: 0;
+}
+
+#left-panel,
+#right-panel {
+    background: none;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
+}

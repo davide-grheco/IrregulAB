@@ -1,0 +1,37 @@
+[project]
+name = "IrregulAB"
+version = "1.0.0"
+description = "Automated irregular antibody serology analysis"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=5.2.4",
+    "djangorestframework>=3.16.0",
+    "gunicorn>=23.0.0",
+    "matplotlib>=3.10.3",
+    "pandas>=2.2.3",
+    "returns>=0.25.0",
+    "scrapy>=2.13.1",
+    "seaborn>=0.13.2",
+    "sqlalchemy>=2.0.41",
+    "statsmodels>=0.14.5",
+    "tabula-py>=2.10.0",
+]
+
+[dependency-groups]
+dev = [
+    "black>=25.1.0",
+    "pytest>=8.3.5",
+    "scikit-learn>=1.6.1",
+    "watchdog>=6.0.0",
+]
+
+[tool.pytest.ini_options]
+addopts = "-s"
+
+[tool.uv]
+package = true
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+packages = ["paneles", "database", "scraping", "antibody_analysis", "irregulab_django"]

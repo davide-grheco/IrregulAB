@@ -1,0 +1,8 @@
+/outputs
+/uploads
+/.idea
+panels.db
+*.egg-info
+uv.lock
+__pycache__
+decryption

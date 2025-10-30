@@ -1,0 +1,25 @@
+services:
+  paneles:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./src
+          target: /app/src
+        - action: sync+exec
+          path: ./src/antibody_analysis/static
+          target: /app/src/antibody_analysis/static
+          exec:
+            command: python /app/src/manage.py collectstatic --noinput --clear
+        - action: sync+restart
+          path: ./src/antibody_analysis/templates
+          target: /app/src/antibody_analysis/templates
+        - action: rebuild
+          path: pyproject.toml
+    ports:
+      - "5000:5000"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DB_PATH=/app/panels.db
