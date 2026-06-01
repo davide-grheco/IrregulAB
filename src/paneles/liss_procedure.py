@@ -2,7 +2,7 @@ from typing import Iterable
 
 from paneles.AntibodyPanel import AntibodyPanel
 from paneles.constants import ENZYME_POTENTIABLE, ENZYME_DESTROYABLE, COLD_POTENTIABLE
-from paneles.io import is_valid_reaction_result
+from paneles.utils import is_valid_reaction_result
 from paneles.utils import indices_where_zero, indices_matching
 
 

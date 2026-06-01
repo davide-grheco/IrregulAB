@@ -6,3 +6,4 @@ panels.db
 uv.lock
 __pycache__
 decryption
+.env

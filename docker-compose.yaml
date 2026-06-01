@@ -2,24 +2,19 @@ services:
   paneles:
     build:
       context: .
-      dockerfile: Dockerfile.dev
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./src
-          target: /app/src
-        - action: sync+exec
-          path: ./src/antibody_analysis/static
-          target: /app/src/antibody_analysis/static
-          exec:
-            command: python /app/src/manage.py collectstatic --noinput --clear
-        - action: sync+restart
-          path: ./src/antibody_analysis/templates
-          target: /app/src/antibody_analysis/templates
-        - action: rebuild
-          path: pyproject.toml
+      dockerfile: Dockerfile
+    restart: unless-stopped
     ports:
       - "5000:5000"
     environment:
       - PYTHONUNBUFFERED=1
-      - DB_PATH=/app/panels.db
+      - DATABASE_URL=${DATABASE_URL}
+      - SECRET_KEY=${SECRET_KEY}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-*}
+      - DEBUG=${DEBUG:-false}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:5000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s

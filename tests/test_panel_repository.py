@@ -15,6 +15,7 @@ from paneles.panel_repository import (
 @pytest.fixture(scope="module")
 def db_session():
     db.init_db()
+    db.create_tables()
     session = db.SessionLocal()
     yield session
     session.close()

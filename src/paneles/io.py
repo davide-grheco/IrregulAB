@@ -37,10 +37,6 @@ def read_panel_list(
     return df
 
 
-def is_valid_reaction_result(liss):
-    return liss is not None and all(v is not None for v in liss)
-
-
 ALLOWED_VALUES = {"+", "0", "nt", "+w"}
 
 

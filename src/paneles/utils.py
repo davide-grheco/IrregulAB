@@ -45,5 +45,6 @@ def has_full_coverage(true_set: set[str], assess_set: set[str]) -> bool:
     return true_set.issubset(assess_set)
 
 
-def series_to_set(s):
-    return s.fillna("").str.split(",").apply(lambda xs: {x.strip() for x in xs if x})
+def is_valid_reaction_result(results) -> bool:
+    """Return True if results is a non-empty sequence with no None values."""
+    return results is not None and all(v is not None for v in results)

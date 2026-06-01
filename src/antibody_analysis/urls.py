@@ -3,9 +3,8 @@ from . import views
 
 urlpatterns = [
     path("", views.index),
-    # New standardized API endpoints
-    path("api/v1/panels/", views.api_panel_lots, name="api_panel_lots"),
-    path("api/v1/panels/<str:lot>/", views.api_panel_detail, name="api_panel_detail"),
-    path("upload-pdf/", views.upload_pdf, name="upload_pdf"),
-    path("api/v1/analyze/", views.api_analyze, name="api_analyze"),
+    path("api/v1/panels/", views.PanelLotsAPI.as_view(), name="api_panel_lots"),
+    path("api/v1/panels/<str:lot>/", views.PanelDetailAPI.as_view(), name="api_panel_detail"),
+    path("api/v1/upload-pdf/", views.UploadPDFAPI.as_view(), name="api_upload_pdf"),
+    path("api/v1/analyze/", views.AnalyzeAPI.as_view(), name="api_analyze"),
 ]

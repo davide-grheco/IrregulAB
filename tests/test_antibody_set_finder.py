@@ -4,39 +4,103 @@ import pandas as pd
 import pytest
 
 from paneles.AntibodyPanel import AntibodyPanel
-from paneles.constants import LISS_COLUMN, ENZYME_COLUMN, COLD_COLUMN
-from paneles.antibody_set_finder import smallest_matching_antibody_sets
+from paneles.antibody_set_finder import _reactivity_matches, smallest_matching_antibody_sets
+from paneles.io import read_panel_list
+from paneles.liss_procedure import apply_discard_rules
+from paneles.model import Results, TestResult
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+ANTIGENS = ["D", "K", "k", "Lua", "Lub"]
 
 
-def read_panel(antigens: str, results) -> pd.DataFrame:
-    """
-    Given a space‐separated table of '+'/'0' values with a header line of antigen names,
-    return a DataFrame of 0/1 (integer) values.
-    """
-    antigen_table = StringIO(antigens)
-    df = pd.read_csv(antigen_table, sep=" ")
-    try:
-        liss_vals, enzyme_vals, cold_vals = results
-    except ValueError:
-        raise ValueError(
-            "Expected `results` to be an iterable of three iterables "
-            "(liss_vals, enzyme_vals, cold_vals), each of length = number of rows."
+def make_panel(rows, liss=None, enzyme=None, cold=None):
+    n = len(rows)
+    liss = liss or [None] * n
+    enzyme = enzyme or [None] * n
+    cold = cold or [None] * n
+    return AntibodyPanel.from_dataframe(read_panel_list(rows, ANTIGENS, liss, enzyme, cold))
+
+
+def read_panel(table_text, results):
+    """Parse a space-separated panel string and attach LISS/ENZYME/COLD columns."""
+    df = pd.read_csv(StringIO(table_text), sep=r"\s+", engine="python")
+    df["LISS"] = pd.Series(results[0])
+    df["ENZYME"] = pd.Series(results[1])
+    df["COLD"] = pd.Series(results[2])
+    return df
+
+
+def nt_results(n):
+    return [TestResult(None)] * n
+
+
+# ── Unit tests ────────────────────────────────────────────────────────────────
+
+class TestReactivityMatches:
+    def test_empty_always_matches(self):
+        obs = Results(liss=[], enzyme=[], cold=[])
+        sim = Results(liss=[], enzyme=[], cold=[])
+        assert _reactivity_matches(obs, sim)
+
+    def test_matching_positivity(self):
+        obs = Results(liss=[TestResult(2), TestResult(0)], enzyme=nt_results(2), cold=nt_results(2))
+        sim = Results(liss=[TestResult(1), TestResult(0)], enzyme=nt_results(2), cold=nt_results(2))
+        assert _reactivity_matches(obs, sim)
+
+    def test_mismatched_positivity(self):
+        obs = Results(liss=[TestResult(2), TestResult(0)], enzyme=nt_results(2), cold=nt_results(2))
+        sim = Results(liss=[TestResult(0), TestResult(1)], enzyme=nt_results(2), cold=nt_results(2))
+        assert not _reactivity_matches(obs, sim)
+
+    def test_not_tested_rows_are_skipped(self):
+        obs = Results(liss=[TestResult(None), TestResult(0)], enzyme=nt_results(2), cold=nt_results(2))
+        sim = Results(liss=[TestResult(1),    TestResult(0)], enzyme=nt_results(2), cold=nt_results(2))
+        assert _reactivity_matches(obs, sim)
+
+    def test_length_mismatch_raises(self):
+        obs = Results(liss=[TestResult(1)], enzyme=nt_results(1), cold=nt_results(1))
+        sim = Results(liss=[TestResult(1), TestResult(0)], enzyme=nt_results(2), cold=nt_results(2))
+        with pytest.raises(ValueError):
+            _reactivity_matches(obs, sim)
+
+
+class TestSmallestMatchingAntibodySets:
+    def test_single_antibody_identified(self):
+        panel = make_panel(
+            [["0", "+", "0", "0", "0"],
+             ["0", "0", "+", "0", "0"],
+             ["+", "0", "0", "0", "0"]],
+            liss=[2, 0, 0],
         )
+        apply_discard_rules(panel)
+        result = smallest_matching_antibody_sets(panel)
+        assert len(result) == 1
+        assert result[0] == ("K",)
 
-        # 3) Build a DataFrame of the results, aligning the index to df_antigens
-    results_df = pd.DataFrame(
-        {
-            LISS_COLUMN: liss_vals,
-            ENZYME_COLUMN: enzyme_vals,
-            COLD_COLUMN: cold_vals,
-        },
-        index=df.index,
-    )
+    def test_empty_candidate_pool_returns_empty(self):
+        panel = make_panel(
+            [["+", "+", "0", "0", "0"],
+             ["+", "+", "0", "0", "0"]],
+            liss=[2, 2],
+        )
+        apply_discard_rules(panel)
+        panel.discard_antigens(list(panel.antigens_to_assess))
+        assert smallest_matching_antibody_sets(panel) == []
 
-    # 4) Concatenate antigen‐presence columns and result columns side by side
-    combined = pd.concat([df, results_df], axis=1)
-    return combined
+    def test_returns_smallest_set(self):
+        panel = make_panel(
+            [["+", "+", "0", "0", "0"],
+             ["0", "0", "+", "0", "0"],
+             ["+", "0", "0", "0", "0"]],
+            liss=[2, 0, 0],
+        )
+        apply_discard_rules(panel)
+        result = smallest_matching_antibody_sets(panel)
+        assert all(len(combo) == 1 for combo in result)
 
+
+# ── Real-world parametrized cases ─────────────────────────────────────────────
 
 test_data = [
     [
@@ -51,8 +115,7 @@ test_data = [
 + 0 0 + + 0 0 + 0 0 0 + + 0 + + 0 + 0 + 0 +
 0 0 0 + + 0 0 + 0 0 + + 0 0 0 0 0 + 0 + + +
 0 0 0 + + 0 0 + 0 + 0 0 + 0 0 + + 0 + 0 0 +
-0 0 0 + + 0 0 + + + 0 + + 0 + + + 0 + + 0 0
-""",
+0 0 0 + + 0 0 + + + 0 + + 0 + + + 0 + + 0 0""",
         [
             [1, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0],
             [0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0],
@@ -72,8 +135,7 @@ test_data = [
 + 0 0 + + 0 0 + 0 0 0 + + 0 + + 0 + 0 + 0 +
 0 0 0 + + 0 0 + 0 0 + + 0 0 0 0 0 + 0 + + +
 0 0 0 + + 0 0 + 0 + 0 0 + 0 0 + + 0 + 0 0 +
-0 0 0 + + 0 0 + + + 0 + + 0 + + + 0 + + 0 0
-""",
+0 0 0 + + 0 0 + + + 0 + + 0 + + + 0 + + 0 0""",
         [
             [1, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0],
             [0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0],

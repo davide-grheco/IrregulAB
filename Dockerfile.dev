@@ -16,14 +16,11 @@ COPY src/ ./src/
 RUN pip install --upgrade pip \
     && pip install -e .[dev]
 
-RUN python src/manage.py collectstatic --noinput || true \
-    && python scripts/run_biorad_spider.py
+RUN python src/manage.py collectstatic --noinput || true
 
 WORKDIR /app/src
 EXPOSE 5000
 ENV DB_PATH=/app/panels.db
 
-COPY entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
 CMD ["python", "/app/src/manage.py", "runserver", "0.0.0.0:5000"]
 

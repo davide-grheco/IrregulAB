@@ -16,8 +16,7 @@ COPY src/ ./src/
 RUN pip install --upgrade pip \
  && pip install .
 
-RUN python src/manage.py collectstatic --noinput || true \
-    && python scripts/run_biorad_spider.py
+RUN python src/manage.py collectstatic --noinput || true
 
 WORKDIR /app/src
 EXPOSE 5000

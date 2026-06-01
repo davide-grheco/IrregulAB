@@ -1,246 +1,157 @@
 const antigens = window.ANTIGENS;
 const symbols = ["+", "0", "nt"];
-// Mapping between UI symbols and backend values
 const symbolValueMap = { "+": 1, "0": 0, "nt": -1 };
 const valueSymbolMap = { 1: "+", 0: "0", "-1": "nt" };
-function symbolToValue(symbol) {
-  return symbolValueMap[symbol];
+
+function getCsrfToken() {
+  const match = document.cookie.match(/csrftoken=([^;]+)/);
+  return match ? match[1] : "";
 }
-function valueToSymbol(value) {
-  // value may be a string or number
-  return valueSymbolMap[String(value)];
+
+function showNotification(message, type = "danger") {
+  const area = document.getElementById("notification-area");
+  area.innerHTML = `
+    <div class="notification is-${type} is-light mb-4" style="padding: 0.75rem 1rem; font-size: 0.875rem;">
+      <button class="delete is-small" onclick="this.parentElement.remove()"></button>
+      ${message}
+    </div>`;
 }
-/**
- * antigenTable: Array of row objects, each with:
- *   - row: row number (1-based)
- *   - antigens: { D: '+', C: '0', ... }
- *   - reactions: { liss: 2, enzyme: 0, cold: 1 }
- *
- * Use getAntigenTable() and setAntigenTable() for safe access and updates.
- */
+
+function clearNotification() {
+  document.getElementById("notification-area").innerHTML = "";
+}
+
+function setSymbol(cell, symbol) {
+  cell.innerText = symbol;
+  cell.setAttribute("data-symbol", symbol);
+}
+
+function symbolToValue(symbol) { return symbolValueMap[symbol]; }
+function valueToSymbol(value)  { return valueSymbolMap[String(value)]; }
+
 let antigenTable = [];
 let resultsBackup = {};
+let lastAnalysisResult = null;
 
 document.addEventListener("DOMContentLoaded", () => {
   generateEditableTable();
 
-  document
-    .getElementById("run-liss")
-    .addEventListener("change", toggleReactionColumns);
-  document
-    .getElementById("run-enzyme")
-    .addEventListener("change", toggleReactionColumns);
-  document
-    .getElementById("run-cold")
-    .addEventListener("change", toggleReactionColumns);
+  document.getElementById("run-liss").addEventListener("change", toggleReactionColumns);
+  document.getElementById("run-enzyme").addEventListener("change", toggleReactionColumns);
+  document.getElementById("run-cold").addEventListener("change", toggleReactionColumns);
 
   fetchPanelLots();
-
   setupPDFUpload();
 });
 
+// ── Table generation ──────────────────────────────────────────────────────────
+
 function generateEditableTable() {
-  const tbody = document.querySelector("#antigen-table tbody");
-  tbody.innerHTML = "";
-  antigenTable = [];
-
-  const doLiss = document.getElementById("run-liss").checked;
-  const doEnzyme = document.getElementById("run-enzyme").checked;
-  const doCold = document.getElementById("run-cold").checked;
-
-  const nRows = 11;
-  for (let i = 0; i < nRows; i++) {
-    const row = document.createElement("tr");
-
-    const codeCell = document.createElement("td");
-    codeCell.innerText = i + 1;
-    row.appendChild(codeCell);
-
-    // Build antigen object for this row
-    let antigenObj = {};
-    for (let j = 0; j < antigens.length; j++) {
-      antigenObj[antigens[j]] = "+";
-    }
-    // Build reactions object for this row
-    let reactionsObj = {
-      liss: doLiss ? 0 : null,
-      enzyme: doEnzyme ? 0 : null,
-      cold: doCold ? 0 : null,
-    };
-    antigenTable[i] = {
-      row: i + 1,
-      antigens: antigenObj,
-      reactions: reactionsObj,
-    };
-
-    // Render antigen cells
-    for (let j = 0; j < antigens.length; j++) {
-      const antigen = antigens[j];
-      const cell = document.createElement("td");
-      cell.classList.add("editable");
-      cell.innerText = antigenTable[i].antigens[antigen];
-      cell.addEventListener("click", () => {
-        const current = cell.innerText;
-        const idx = symbols.indexOf(current);
-        const next = symbols[(idx + 1) % symbols.length];
-        cell.innerText = next;
-        antigenTable[i].antigens[antigen] = next;
-      });
-      row.appendChild(cell);
-    }
-
-    // Render reaction columns
-    [
-      { prefix: "liss", enabled: doLiss },
-      { prefix: "enzyme", enabled: doEnzyme },
-      { prefix: "cold", enabled: doCold },
-    ].forEach(({ prefix, enabled }) => {
-      const input = document.createElement("input");
-      input.type = "number";
-      input.min = 0;
-      input.max = 4;
-      input.name = `${prefix}-${i}`;
-      input.classList.add("reaction-input");
-      if (!enabled) {
-        input.value = "";
-        input.disabled = true;
-      } else {
-        input.value = 0;
-        input.disabled = false;
-      }
-      input.addEventListener("input", function () {
-        resultsBackup[`${prefix}-${i}`] = input.value;
-        antigenTable[i].reactions[prefix] =
-          input.value === "" ? null : parseInt(input.value, 10);
-      });
-      input.addEventListener("input", function (event) {
-        let value = parseInt(event.target.value, 10);
-        if (isNaN(value)) {
-          event.target.value = resultsBackup[`${prefix}-${i}`] || 0;
-          return;
-        }
-        if (value < 0) {
-          event.target.value = 0;
-        } else if (value > 4) {
-          event.target.value = 4;
-        }
-        antigenTable[i].reactions[prefix] = parseInt(event.target.value, 10);
-      });
-      const td = document.createElement("td");
-      td.appendChild(input);
-      row.appendChild(td);
-    });
-    tbody.appendChild(row);
-  }
+  const defaultRow = Object.fromEntries(antigens.map((a) => [a, "+"]));
+  renderTable(Array.from({ length: 11 }, () => ({ ...defaultRow })));
 }
 
 function populateTableFromPanel(panelData) {
-  const columns = panelData.columns;
-  const rows = panelData.rows;
+  const antigenRows = panelData.rows.map((row) =>
+    Object.fromEntries(
+      panelData.columns.map((col, j) => [col, valueToSymbol(row[j]) ?? "+"])
+    )
+  );
+  renderTable(antigenRows);
+  initializeSelect2();
+}
 
+function renderTable(antigenRows) {
   const tbody = document.querySelector("#antigen-table tbody");
   tbody.innerHTML = "";
   antigenTable = [];
-
-  const doLiss = document.getElementById("run-liss").checked;
-  const doEnzyme = document.getElementById("run-enzyme").checked;
-  const doCold = document.getElementById("run-cold").checked;
-
   resultsBackup = {};
-  const resultColumns = ["liss", "enzyme", "cold"];
 
-  for (let i = 0; i < rows.length; i++) {
-    const row = document.createElement("tr");
-    const codeCell = document.createElement("td");
-    codeCell.innerText = i + 1;
-    row.appendChild(codeCell);
+  const doLiss   = document.getElementById("run-liss").checked;
+  const doEnzyme = document.getElementById("run-enzyme").checked;
+  const doCold   = document.getElementById("run-cold").checked;
 
-    // Build antigen object for this row
-    let antigenObj = {};
-    for (let j = 0; j < columns.length; j++) {
-      const value = rows[i][j];
-      let symbol = valueToSymbol(value);
-      antigenObj[columns[j]] = symbol;
-    }
-    // Build reactions object for this row
-    let reactionsObj = {
-      liss: doLiss ? 0 : null,
-      enzyme: doEnzyme ? 0 : null,
-      cold: doCold ? 0 : null,
-    };
+  antigenRows.forEach((antigenMap, i) => {
     antigenTable[i] = {
       row: i + 1,
-      antigens: antigenObj,
-      reactions: reactionsObj,
+      antigens: { ...antigenMap },
+      reactions: {
+        liss:   doLiss   ? 0 : null,
+        enzyme: doEnzyme ? 0 : null,
+        cold:   doCold   ? 0 : null,
+      },
     };
 
-    // Render antigen cells
-    for (let j = 0; j < columns.length; j++) {
-      const antigen = columns[j];
+    const tr = document.createElement("tr");
+
+    const codeCell = document.createElement("td");
+    codeCell.innerText = i + 1;
+    tr.appendChild(codeCell);
+
+    for (const antigen of antigens) {
       const cell = document.createElement("td");
       cell.classList.add("editable");
-      cell.innerText = antigenTable[i].antigens[antigen];
+      setSymbol(cell, antigenTable[i].antigens[antigen] ?? "+");
       cell.addEventListener("click", () => {
-        const current = cell.innerText;
-        const idx = symbols.indexOf(current);
-        const next = symbols[(idx + 1) % symbols.length];
-        cell.innerText = next;
+        const next = symbols[(symbols.indexOf(cell.innerText) + 1) % symbols.length];
+        setSymbol(cell, next);
         antigenTable[i].antigens[antigen] = next;
       });
-      row.appendChild(cell);
+      tr.appendChild(cell);
     }
 
-    // Render reaction columns
-    [
-      { prefix: "liss", enabled: doLiss },
+    for (const { prefix, enabled } of [
+      { prefix: "liss",   enabled: doLiss },
       { prefix: "enzyme", enabled: doEnzyme },
-      { prefix: "cold", enabled: doCold },
-    ].forEach(({ prefix, enabled }) => {
+      { prefix: "cold",   enabled: doCold },
+    ]) {
       const input = document.createElement("input");
       input.type = "number";
       input.min = 0;
       input.max = 4;
       input.name = `${prefix}-${i}`;
       input.classList.add("reaction-input");
-      if (!enabled) {
-        input.value = "";
-        input.disabled = true;
-      } else {
-        input.value = 0;
-        input.disabled = false;
-      }
-      input.addEventListener("input", function () {
-        resultsBackup[`${prefix}-${i}`] = input.value;
-        antigenTable[i].reactions[prefix] =
-          input.value === "" ? null : parseInt(input.value, 10);
-      });
+      input.disabled = !enabled;
+      input.value = enabled ? 0 : "";
+
       input.addEventListener("input", function (event) {
         let value = parseInt(event.target.value, 10);
         if (isNaN(value)) {
-          event.target.value = resultsBackup[`${prefix}-${i}`] || 0;
+          event.target.value = resultsBackup[`${prefix}-${i}`] ?? 0;
           return;
         }
-        if (value < 0) {
-          event.target.value = 0;
-        } else if (value > 4) {
-          event.target.value = 4;
-        }
-        antigenTable[i].reactions[prefix] = parseInt(event.target.value, 10);
+        value = Math.max(0, Math.min(4, value));
+        event.target.value = value;
+        resultsBackup[`${prefix}-${i}`] = value;
+        antigenTable[i].reactions[prefix] = value;
       });
+
       const td = document.createElement("td");
       td.appendChild(input);
-      row.appendChild(td);
-    });
-    tbody.appendChild(row);
-  }
-  initializeSelect2();
+      tr.appendChild(td);
+    }
+
+    tbody.appendChild(tr);
+  });
 }
+
+function openHelp() { document.getElementById("help-modal").classList.add("is-active"); }
+function closeHelp() { document.getElementById("help-modal").classList.remove("is-active"); }
+
+function resetTable() {
+  generateEditableTable();
+  clearNotification();
+  lastAnalysisResult = null;
+  document.getElementById("result").innerHTML = "";
+}
+
+// ── Reaction column toggling ──────────────────────────────────────────────────
 
 function toggleReactionColumns() {
   const columns = [
-    { id: "liss", enabled: document.getElementById("run-liss").checked },
+    { id: "liss",   enabled: document.getElementById("run-liss").checked },
     { id: "enzyme", enabled: document.getElementById("run-enzyme").checked },
-    { id: "cold", enabled: document.getElementById("run-cold").checked },
+    { id: "cold",   enabled: document.getElementById("run-cold").checked },
   ];
 
   columns.forEach(({ id, enabled }) => {
@@ -249,9 +160,7 @@ function toggleReactionColumns() {
       if (input) {
         if (enabled) {
           input.disabled = false;
-          if (input.value === "") {
-            input.value = 0;
-          }
+          if (input.value === "") input.value = 0;
           antigenTable[i].reactions[id] = parseInt(input.value, 10);
         } else {
           input.disabled = true;
@@ -263,30 +172,8 @@ function toggleReactionColumns() {
   });
 }
 
-function getColumnInputValues(prefix) {
-  const values = [];
-  for (let i = 0; i < antigenTable.length; i++) {
-    const input = document.querySelector(`input[name="${prefix}-${i}"]`);
-    if (!input || input.disabled || input.value === "") {
-      values.push(null);
-    } else {
-      values.push(parseInt(input.value, 10));
-    }
-  }
-  return values;
-}
+// ── Save/restore reactivities across panel loads ──────────────────────────────
 
-// Utility: Get and set the antigen table for modularity
-function getAntigenTable() {
-  return JSON.parse(JSON.stringify(antigenTable)); // deep copy for safety
-}
-
-function setAntigenTable(newTable) {
-  antigenTable = JSON.parse(JSON.stringify(newTable));
-  generateEditableTable(); // re-render table
-}
-
-// Utility: Save and restore reactivities for modularity
 function saveReactivities() {
   let reactivities = {};
   $("#antigen-table tbody tr").each(function () {
@@ -302,215 +189,235 @@ function restoreReactivities(reactivities) {
     if (reactivities[rowIdx]) {
       Object.keys(reactivities[rowIdx]).forEach((key) => {
         antigenTable[rowIdx].reactions[key] = reactivities[rowIdx][key];
-        let input = $(this).find(`input[name="${key}-${rowIdx}"]`);
+        const input = $(this).find(`input[name="${key}-${rowIdx}"]`);
         if (input.length) input.val(reactivities[rowIdx][key]);
       });
     }
   });
 }
 
+// ── Analysis ──────────────────────────────────────────────────────────────────
+
 async function runAnalysis() {
-  // Convert antigenTable to legacy backend format
-  const table = antigenTable.map((rowObj) =>
-    antigens.map((ag) => symbolToValue(rowObj.antigens[ag]))
-  );
-  const reactions = antigenTable.map((rowObj) => rowObj.reactions.liss);
-  const enzyme = antigenTable.map((rowObj) => rowObj.reactions.enzyme);
-  const cold = antigenTable.map((rowObj) => rowObj.reactions.cold);
+  const btn = document.getElementById("run-analysis");
+  btn.classList.add("is-loading");
+  btn.disabled = true;
+  clearNotification();
+
+  const table     = antigenTable.map((r) => antigens.map((ag) => symbolToValue(r.antigens[ag])));
+  const reactions = antigenTable.map((r) => r.reactions.liss);
+  const enzyme    = antigenTable.map((r) => r.reactions.enzyme);
+  const cold      = antigenTable.map((r) => r.reactions.cold);
+
   try {
     const data = await apiFetch("/api/v1/analyze/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        table: table,
-        reactions: reactions,
-        enzyme: enzyme,
-        cold: cold,
-        antigens: antigens,
-      }),
+      body: JSON.stringify({ table, reactions, enzyme, cold, antigens }),
     });
-    const div = document.getElementById("result");
-    const toAssess = data.to_assess.length ? data.to_assess.join(", ") : "None";
-    const suspects = data.suspects.length ? data.suspects.join(", ") : "None";
-    const unassessable = data.unassessable_antigens.length
-      ? data.unassessable_antigens.join(", ")
-      : "None";
-    const discarded = data.discarded.length
-      ? data.discarded.join(", ")
-      : "None";
-    const combos = data.minimum_valid_combinations;
-    const bestCombinations =
-      combos && combos.length
-        ? `<ul>${combos.map((c) => `<li>(${c.join(", ")})</li>`).join("")}</ul>`
-        : "None";
-    div.innerHTML = `
-      <p><strong>Antigens to Assess:</strong> ${toAssess}</p>
-      <p><strong>Suspect Antigens:</strong> ${suspects}</p>
-      <p><strong>Unassessable Antigens:</strong> ${unassessable}</p>
-      <p><strong>Discarded Antigens:</strong> ${discarded}</p>
-      <p><strong>Minimum Antigens Combinations who reproduce the results:</strong> ${bestCombinations}</p>
-    `;
+    lastAnalysisResult = data;
+    renderResults(data);
   } catch (err) {
-    document.getElementById(
-      "result"
-    ).innerHTML = `<span style='color:red;'>Fetch error: ${err.message}</span>`;
+    showNotification("Analysis failed: " + err.message);
+  } finally {
+    btn.classList.remove("is-loading");
+    btn.disabled = false;
   }
 }
 
+function renderResults(data) {
+  const tagList = (items, cls) =>
+    items.length
+      ? `<div class="tags">${items.map((a) => `<span class="tag is-medium ${cls}">${a}</span>`).join("")}</div>`
+      : `<span class="result-empty">None</span>`;
+
+  const combos = data.minimum_valid_combinations;
+  const combosHtml = combos && combos.length
+    ? combos.map((c, i) =>
+        `<div class="tags mb-1">
+           <span class="tag is-medium is-light has-text-grey">${i + 1}.</span>
+           ${c.map((a) => `<span class="tag is-medium is-dark">${a}</span>`).join("")}
+         </div>`
+      ).join("")
+    : `<span class="result-empty">None</span>`;
+
+  document.getElementById("result").innerHTML = `
+    <div class="result-section">
+      <p class="result-label">Antigens to Assess</p>
+      ${tagList(data.to_assess, "is-info is-light")}
+    </div>
+    <div class="result-section">
+      <p class="result-label">Suspect Antigens</p>
+      ${tagList(data.suspects, "is-danger is-light")}
+    </div>
+    <div class="result-section">
+      <p class="result-label">Unassessable</p>
+      ${tagList(data.unassessable_antigens, "is-warning is-light")}
+    </div>
+    <div class="result-section">
+      <p class="result-label">Discarded</p>
+      ${tagList(data.discarded, "is-light")}
+    </div>
+    <div class="result-section">
+      <p class="result-label">Minimum Valid Combinations</p>
+      ${combosHtml}
+    </div>
+    <div class="result-actions">
+      <button class="button is-small is-light" onclick="copyResults()">
+        <span class="icon"><i class="fa-solid fa-copy"></i></span><span>Copy</span>
+      </button>
+      <button class="button is-small is-light" onclick="downloadResults()">
+        <span class="icon"><i class="fa-solid fa-download"></i></span><span>Download</span>
+      </button>
+    </div>
+  `;
+
+  document.getElementById("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// ── Export ────────────────────────────────────────────────────────────────────
+
+function formatResultsAsText() {
+  if (!lastAnalysisResult) return "";
+  const d = lastAnalysisResult;
+  const lines = [
+    `Antigens to Assess:   ${d.to_assess.length ? d.to_assess.join(", ") : "None"}`,
+    `Suspect Antigens:     ${d.suspects.length ? d.suspects.join(", ") : "None"}`,
+    `Unassessable:         ${d.unassessable_antigens.length ? d.unassessable_antigens.join(", ") : "None"}`,
+    `Discarded:            ${d.discarded.length ? d.discarded.join(", ") : "None"}`,
+    "",
+    "Minimum Valid Combinations:",
+  ];
+  if (d.minimum_valid_combinations && d.minimum_valid_combinations.length) {
+    d.minimum_valid_combinations.forEach((c, i) => lines.push(`  ${i + 1}. ${c.join(", ")}`));
+  } else {
+    lines.push("  None");
+  }
+  return lines.join("\n");
+}
+
+async function copyResults() {
+  try {
+    await navigator.clipboard.writeText(formatResultsAsText());
+    showNotification("Results copied to clipboard.", "success");
+  } catch {
+    showNotification("Could not copy to clipboard.");
+  }
+}
+
+function downloadResults() {
+  const blob = new Blob([formatResultsAsText()], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "irregulab-analysis.txt";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ── API ───────────────────────────────────────────────────────────────────────
+
 async function apiFetch(url, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    options.headers = options.headers || {};
+    options.headers["X-CSRFToken"] = getCsrfToken();
+  }
   const res = await fetch(url, options);
   let result;
   try {
     result = await res.json();
-  } catch (e) {
+  } catch {
     throw new Error("Invalid JSON response");
   }
-  if (!result.success) {
-    throw new Error(result.error || "Unknown error");
-  }
+  if (!result.success) throw new Error(result.error || "Unknown error");
   return result.data;
 }
 
+// ── PDF upload ────────────────────────────────────────────────────────────────
+
+let selectedPDFFile = null;
+
 function setupPDFUpload() {
+  const dropzone = document.getElementById("pdf-dropzone");
+  const fileInput = document.getElementById("pdf-file-input");
   const form = document.getElementById("pdf-form");
-  if (!form) return;
-  form.addEventListener("submit", async function (event) {
-    event.preventDefault();
+  if (!dropzone || !form) return;
+
+  dropzone.addEventListener("click", () => fileInput.click());
+
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) selectFile(fileInput.files[0]);
+  });
+
+  dropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropzone.classList.add("is-dragover");
+  });
+
+  dropzone.addEventListener("dragleave", (e) => {
+    if (!dropzone.contains(e.relatedTarget)) dropzone.classList.remove("is-dragover");
+  });
+
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("is-dragover");
+    const file = e.dataTransfer.files[0];
+    if (file) selectFile(file);
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!selectedPDFFile) {
+      showNotification("Please select a PDF file first.");
+      return;
+    }
+    const btn = document.getElementById("pdf-submit");
+    btn.classList.add("is-loading");
+    btn.disabled = true;
+    clearNotification();
+
+    const formData = new FormData();
+    formData.append("file", selectedPDFFile);
     const savedReactivities = saveReactivities();
-    const formData = new FormData(this);
     try {
-      const data = await apiFetch("/upload-pdf/", {
-        method: "POST",
-        body: formData,
-      });
-      populateTableFromPDF(data.table);
+      const data = await apiFetch("/api/v1/upload-pdf/", { method: "POST", body: formData });
+      populateTableFromPanel(data.panel);
       restoreReactivities(savedReactivities);
+      showNotification("PDF loaded successfully.", "success");
     } catch (err) {
-      alert("Upload failed: " + err.message);
+      showNotification("Upload failed: " + err.message);
+    } finally {
+      btn.classList.remove("is-loading");
+      btn.disabled = false;
     }
   });
 }
 
-function populateTableFromPDF(tableData) {
-  const tbody = document.querySelector("#antigen-table tbody");
-  tbody.innerHTML = "";
-  antigenTable = [];
-
-  const doLiss = document.getElementById("run-liss").checked;
-  const doEnzyme = document.getElementById("run-enzyme").checked;
-  const doCold = document.getElementById("run-cold").checked;
-
-  for (let i = 0; i < tableData.length; i++) {
-    const row = document.createElement("tr");
-    const codeCell = document.createElement("td");
-    codeCell.innerText = i + 1;
-    row.appendChild(codeCell);
-
-    // Build antigen object for this row
-    let antigenObj = {};
-    for (let j = 0; j < antigens.length; j++) {
-      const raw = tableData[i][j];
-      let val = valueToSymbol(raw);
-      antigenObj[antigens[j]] = val;
-    }
-    // Build reactions object for this row
-    let reactionsObj = {
-      liss: doLiss ? 0 : null,
-      enzyme: doEnzyme ? 0 : null,
-      cold: doCold ? 0 : null,
-    };
-    antigenTable[i] = {
-      row: i + 1,
-      antigens: antigenObj,
-      reactions: reactionsObj,
-    };
-
-    // Render antigen cells
-    for (let j = 0; j < antigens.length; j++) {
-      const antigen = antigens[j];
-      const cell = document.createElement("td");
-      cell.classList.add("editable");
-      cell.innerText = antigenTable[i].antigens[antigen];
-      cell.addEventListener("click", () => {
-        const current = cell.innerText;
-        const idx = symbols.indexOf(current);
-        const next = symbols[(idx + 1) % symbols.length];
-        cell.innerText = next;
-        antigenTable[i].antigens[antigen] = next;
-      });
-      row.appendChild(cell);
-    }
-
-    // Render reaction columns
-    [
-      { prefix: "liss", enabled: doLiss },
-      { prefix: "enzyme", enabled: doEnzyme },
-      { prefix: "cold", enabled: doCold },
-    ].forEach(({ prefix, enabled }) => {
-      const input = document.createElement("input");
-      input.type = "number";
-      input.min = 0;
-      input.max = 4;
-      input.name = `${prefix}-${i}`;
-      input.classList.add("reaction-input");
-      if (!enabled) {
-        input.value = "";
-        input.disabled = true;
-      } else {
-        input.value = 0;
-        input.disabled = false;
-      }
-      input.addEventListener("input", function () {
-        antigenTable[i].reactions[prefix] =
-          input.value === "" ? null : parseInt(input.value, 10);
-      });
-      input.addEventListener("input", function (event) {
-        let value = parseInt(event.target.value, 10);
-        if (isNaN(value)) {
-          event.target.value = 0;
-          return;
-        }
-        if (value < 0) {
-          event.target.value = 0;
-        } else if (value > 4) {
-          event.target.value = 4;
-        }
-        antigenTable[i].reactions[prefix] = parseInt(event.target.value, 10);
-      });
-      const td = document.createElement("td");
-      td.appendChild(input);
-      row.appendChild(td);
-    });
-    tbody.appendChild(row);
+function selectFile(file) {
+  if (!file.name.toLowerCase().endsWith(".pdf")) {
+    showNotification("Please select a PDF file.");
+    return;
   }
+  selectedPDFFile = file;
+  const dropzone = document.getElementById("pdf-dropzone");
+  dropzone.classList.add("has-file");
+  document.getElementById("pdf-file-name").textContent = file.name;
 }
+
+// ── Panel selector ────────────────────────────────────────────────────────────
 
 function matchStart(params, data) {
-  if ($.trim(params.term) === "") {
-    return data;
-  }
-
+  if ($.trim(params.term) === "") return data;
   if (typeof data.children === "undefined") {
-    if (data.text.toUpperCase().indexOf(params.term.toUpperCase()) === 0) {
-      return data;
-    }
-    return null;
+    return data.text.toUpperCase().indexOf(params.term.toUpperCase()) === 0 ? data : null;
   }
-
-  var filteredChildren = [];
-  $.each(data.children, function (idx, child) {
-    if (child.text.toUpperCase().indexOf(params.term.toUpperCase()) === 0) {
-      filteredChildren.push(child);
-    }
-  });
-
-  if (filteredChildren.length) {
-    var modifiedData = $.extend({}, data, true);
-    modifiedData.children = filteredChildren;
-    return modifiedData;
-  }
-
-  return null;
+  const filteredChildren = data.children.filter(
+    (child) => child.text.toUpperCase().indexOf(params.term.toUpperCase()) === 0
+  );
+  return filteredChildren.length ? { ...data, children: filteredChildren } : null;
 }
 
 function initializeSelect2() {
@@ -520,30 +427,20 @@ function initializeSelect2() {
     allowClear: true,
     dropdownParent: $("#select-container"),
   });
-
-  $("#panel-select").on("change", function () {
-    loadSelectedPanel();
-  });
+  $("#panel-select").on("change", loadSelectedPanel);
 }
 
 async function loadSelectedPanel() {
-  const select = document.getElementById("panel-select");
-  const selectedLot = select.value;
-  if (!selectedLot) {
-    alert("Please select a panel.");
-    return;
-  }
+  const selectedLot = document.getElementById("panel-select").value;
+  if (!selectedLot) return;
+  clearNotification();
   const savedReactivities = saveReactivities();
   try {
-    const res = await fetch(
-      `/api/v1/panels/${encodeURIComponent(selectedLot)}/`
-    );
-    const result = await res.json();
-    if (!result.success) throw new Error(result.error || "Unknown error");
-    populateTableFromPanel(result.data.panel);
+    const data = await apiFetch(`/api/v1/panels/${encodeURIComponent(selectedLot)}/`);
+    populateTableFromPanel(data.panel);
     restoreReactivities(savedReactivities);
   } catch (err) {
-    alert("Error loading panel: " + err.message);
+    showNotification("Error loading panel: " + err.message);
   }
 }
 
@@ -553,7 +450,7 @@ async function fetchPanelLots() {
     const result = await res.json();
     if (!result.success) throw new Error(result.error || "Unknown error");
     const select = document.getElementById("panel-select");
-    select.innerHTML = "";
+    select.innerHTML = '<option value=""></option>';
     result.data.lots.forEach((lot) => {
       const option = document.createElement("option");
       option.value = lot;
@@ -562,6 +459,6 @@ async function fetchPanelLots() {
     });
     initializeSelect2();
   } catch (err) {
-    alert("Error fetching panel lots: " + err.message);
+    showNotification("Could not load panel list: " + err.message);
   }
 }

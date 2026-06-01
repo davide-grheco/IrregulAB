@@ -104,11 +104,6 @@ class AntibodyPanel:
         """Re-include previously discarded antigens."""
         self.discarded.difference_update(antigens)
 
-    def mark_negative_antigens(self, antigens: Iterable[str]) -> None:
-        """Register antigens that are serologically NEG in the patient."""
-        self._validate_antigen_names(antigens)
-        self.negative.difference_update(antigens)
-
     def suspect_antigen(self, antigen: str | Iterable[str]):
         """Mark antigens as positively identified (The antibody is present)."""
         self._validate_antigen_names(antigen)

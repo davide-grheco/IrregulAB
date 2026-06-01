@@ -47,3 +47,4 @@ COLD_POTENTIABLE = ["M", "N", "P1", "Lea", "Leb"]
 VARIABLE_EXPRESSION_ANTIGENS = {"P1", "Lua", "Lub", "Ch", "Rg", "Kna", "Vel", "Ge", "S"}
 
 MAX_TEST_RESULT = 4
+POTENTIATED = 2

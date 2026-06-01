@@ -8,11 +8,11 @@ from paneles.constants import (
     LISS_COLUMN,
     ENZYME_COLUMN,
     COLD_COLUMN,
+    POTENTIATED,
 )
 from paneles.model import TestResult, Results
 
 NEGATIVE = 0
-POTENTIATED = 2
 POSITIVE = 1
 
 ASSAY_RULES: dict[str, tuple[set[str], set[str]]] = {
