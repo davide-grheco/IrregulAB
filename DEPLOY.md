@@ -50,6 +50,7 @@
 ## Key reminders
 
 - The image builds do not run the scraper; install the optional scraping dependencies (`pip install .[scraping]`), run
-  `playwright install chrome`, and execute `python scripts/run_biorad_spider.py` manually when you need fresh PDFs.
+  `playwright install chrome`, and execute `python scripts/run_spiders.py` (all manufacturers) or
+  `python scripts/run_spiders.py biorad` (one manufacturer) when you need fresh PDFs.
 - Use `pip install -e .[dev]` in dev and `pip install .` in prod to keep dependency sets lean.
 - For fast testing without MariaDB, unset `DATABASE_URL` so SQLite (`panels.db`) stays in use.
